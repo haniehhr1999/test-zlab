@@ -30,8 +30,8 @@ export type Product = {
   descriptionFa: string;
   tags: string[];
   modelUrl: string;
-  /** Special handling for the detailed Mini UPS model */
-  viewer: "mini-ups" | "generic";
+  /** Special handling for detailed product viewers */
+  viewer: "mini-ups" | "amr" | "generic";
   camera: { position: [number, number, number]; fov?: number };
   explode?: ExplodeTarget[];
   parts?: ProductPartInfo[];
@@ -204,21 +204,25 @@ export const PRODUCTS: Product[] = [
       "ربات ROS 2 با LiDAR SLAM برای حمل تا ۴۵ کیلوگرم بین ایستگاه‌ها بدون مسیر ثابت.",
     tags: ["ROS 2", "SLAM"],
     modelUrl: "/models/autonomous-mobile-robot.glb",
-    viewer: "generic",
-    camera: { position: [0.7, 0.45, 0.75], fov: 35 },
+    viewer: "amr",
+    camera: { position: [1.45, 0.75, 1.65], fov: 36 },
     explode: [
-      { name: "Top_Tray", axis: "y", distance: 0.12 },
-      { name: "Battery_Pack", axis: "x", distance: -0.1 },
-      { name: "Main_Control_PCB", axis: "x", distance: 0.12 },
-      { name: "Sensor_Brace", axis: "y", distance: 0.06 },
-      { name: "Emergency_Stop", axis: "z", distance: -0.08 },
+      { name: "Top_Tray", axis: "z", distance: 0.28 },
+      { name: "Battery_Pack", axis: "x", distance: -0.2 },
+      { name: "Main_Control_PCB", axis: "x", distance: 0.22 },
+      { name: "Sensor_Brace", axis: "z", distance: 0.16 },
+      { name: "Emergency_Stop", axis: "y", distance: -0.18 },
     ],
     parts: [
-      { id: "Chassis", title: "شاسی", description: "قاب فلزی، چرخ‌ها و موتورهای محرک" },
+      { id: "Top_Tray", title: "سینی حمل بار", description: "سینی بالایی برای حمل تا ۴۵ کیلوگرم" },
+      { id: "Chassis", title: "شاسی", description: "قاب فلزی، ریل‌ها و پایه‌های سینی" },
       { id: "Battery_Pack", title: "پک باتری", description: "منبع تغذیه داخلی ربات" },
       { id: "Main_Control_PCB", title: "برد کنترل", description: "برد اصلی با ESP32 و کانکتورها" },
-      { id: "LiDAR_", title: "LiDAR", description: "سنسور اسکن لیزری برای SLAM" },
-      { id: "Top_Tray", title: "سینی بالا", description: "سینی حمل بار تا ۴۵ کیلوگرم" },
+      { id: "Sensor_Brace", title: "براکت سنسور", description: "مهارصلیبی نگه‌دارنده LiDARها" },
+      { id: "LiDAR_", title: "LiDAR", description: "اسکنر لیزری برای ناوبری SLAM" },
+      { id: "Distance_Sensor_", title: "سنسور فاصله", description: "سنسور جلوگیری از برخورد" },
+      { id: "Drive_Wheel", title: "چرخ محرک", description: "چرخ دیفرانسیلی با موتور" },
+      { id: "Caster", title: "چرخ هرزگرد", description: "چرخ‌های گوشه‌ای پایداری" },
       { id: "Emergency_Stop", title: "توقف اضطراری", description: "دکمه قرمز ایمنی" },
     ],
     zlabUrl: "https://z-lab.ir/projects/autonomous-mobile-robot",

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import {
@@ -26,9 +27,23 @@ export async function generateMetadata({
   };
 }
 
-export default async function ProductPage({ params }: PageProps) {
+async function ProductPageContent({ params }: PageProps) {
   const { slug } = await params;
   const product = getProductBySlug(slug);
   if (!product) notFound();
   return <ProductDetail product={product} />;
+}
+
+export default function ProductPage({ params }: PageProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-dvh w-full items-center justify-center bg-[#0c1118] text-slate-400">
+          در حال بارگذاری…
+        </div>
+      }
+    >
+      <ProductPageContent params={params} />
+    </Suspense>
+  );
 }
