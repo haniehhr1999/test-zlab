@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import type { MeshStandardMaterial, Object3D } from "three";
+import type { MeshStandardMaterial, Object3D, Side } from "three";
 import {
   Box3,
   Color,
@@ -85,7 +85,7 @@ type ShellMat = {
   roughness: number;
   color: Color;
   envMapIntensity: number;
-  side: number;
+  side: Side;
 };
 
 type ExplodeItem = {
