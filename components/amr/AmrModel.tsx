@@ -31,6 +31,15 @@ type Props = {
   onHoverChange: (info: AmrPartInfo | null) => void;
   highlightedPartId?: string | null;
   glassMode?: boolean;
+  isolatedPartId?: string | null;
+  dimOthers?: boolean;
+};
+
+type DimEntry = {
+  mat: MeshStandardMaterial;
+  opacity: number;
+  transparent: boolean;
+  emissiveIntensity: number;
 };
 
 const HIGHLIGHT = new Color("#ff9a4a");
@@ -198,7 +207,13 @@ function isShellObject(object: Object3D) {
 }
 
 export const AmrModel = forwardRef<AmrHandles, Props>(function AmrModel(
-  { onHoverChange, highlightedPartId = null, glassMode = false },
+  {
+    onHoverChange,
+    highlightedPartId = null,
+    glassMode = false,
+    isolatedPartId = null,
+    dimOthers = false,
+  },
   ref,
 ) {
   const { scene } = useGLTF("/models/autonomous-mobile-robot.glb");
@@ -210,6 +225,7 @@ export const AmrModel = forwardRef<AmrHandles, Props>(function AmrModel(
   const scanRings = useRef<Mesh[]>([]);
   const sensorLenses = useRef<MeshStandardMaterial[]>([]);
   const shellMats = useRef<ShellMat[]>([]);
+  const dimMats = useRef<DimEntry[]>([]);
   const glassAmount = useRef(0);
   const glassTarget = useRef(glassMode ? 1 : 0);
   const hoveredMats = useRef<
@@ -417,6 +433,90 @@ export const AmrModel = forwardRef<AmrHandles, Props>(function AmrModel(
     highlightByPartId(highlightedPartId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sync external UI hover only
   }, [highlightedPartId, root]);
+
+  useEffect(() => {
+    // restore previous dim
+    for (const entry of dimMats.current) {
+      entry.mat.opacity = entry.opacity;
+      entry.mat.transparent = entry.transparent;
+      entry.mat.emissiveIntensity = entry.emissiveIntensity;
+      entry.mat.needsUpdate = true;
+    }
+    dimMats.current = [];
+
+    const focusId = isolatedPartId ?? (dimOthers ? highlightedPartId : null);
+    if (!focusId && !isolatedPartId) return;
+
+    const focusTargets = focusId
+      ? collectHighlightTargets(root, focusId)
+      : [];
+    const focusSet = new Set(focusTargets);
+
+    root.traverse((obj) => {
+      const mesh = obj as Mesh;
+      if (!mesh.isMesh) return;
+      let inFocus = false;
+      if (focusTargets.length === 0) {
+        inFocus = true;
+      } else {
+        let cur: Object3D | null = mesh;
+        while (cur) {
+          if (focusSet.has(cur)) {
+            inFocus = true;
+            break;
+          }
+          cur = cur.parent;
+        }
+        if (!inFocus) {
+          for (const target of focusTargets) {
+            if (target === mesh || mesh.parent === target) {
+              inFocus = true;
+              break;
+            }
+            let p: Object3D | null = mesh;
+            while (p) {
+              if (p === target) {
+                inFocus = true;
+                break;
+              }
+              p = p.parent;
+            }
+            if (inFocus) break;
+          }
+        }
+      }
+
+      if (inFocus) return;
+
+      const materials = Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material];
+      for (const material of materials) {
+        const mat = material as MeshStandardMaterial;
+        if (!mat?.isMeshStandardMaterial) continue;
+        dimMats.current.push({
+          mat,
+          opacity: mat.opacity,
+          transparent: mat.transparent,
+          emissiveIntensity: mat.emissiveIntensity,
+        });
+        mat.transparent = true;
+        mat.opacity = isolatedPartId ? 0.12 : 0.28;
+        mat.emissiveIntensity = mat.emissiveIntensity * 0.25;
+        mat.needsUpdate = true;
+      }
+    });
+
+    return () => {
+      for (const entry of dimMats.current) {
+        entry.mat.opacity = entry.opacity;
+        entry.mat.transparent = entry.transparent;
+        entry.mat.emissiveIntensity = entry.emissiveIntensity;
+        entry.mat.needsUpdate = true;
+      }
+      dimMats.current = [];
+    };
+  }, [isolatedPartId, dimOthers, highlightedPartId, root]);
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
