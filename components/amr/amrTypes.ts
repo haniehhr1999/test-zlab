@@ -57,7 +57,7 @@ export const CAMERA_PRESETS: Record<
   CameraPreset,
   { position: [number, number, number]; target: [number, number, number] }
 > = {
-  iso: { position: [1.85, 1.05, 2.05], target: [0, 0.05, 0] },
+  iso: { position: [2.55, 1.45, 2.85], target: [0, 0.02, 0] },
   front: { position: [0, 0.6, 2.5], target: [0, 0.05, 0] },
   top: { position: [0.1, 3.1, 0.1], target: [0, 0, 0] },
   /** Zoomed-out top view for warehouse mission */

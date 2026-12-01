@@ -143,16 +143,16 @@ function CameraRig({
     }
 
     if (cinematic && tab === "overview") {
-      cineAngle.current += delta * 0.2;
-      const r = 2.7;
-      const y = 1.05 + Math.sin(cineAngle.current * 0.65) * 0.1;
+      cineAngle.current += delta * 0.18;
+      const r = 4.05;
+      const y = 1.55 + Math.sin(cineAngle.current * 0.65) * 0.12;
       camera.position.set(
         Math.sin(cineAngle.current) * r,
         y,
         Math.cos(cineAngle.current) * r,
       );
       if (controls) {
-        controls.target.set(0, 0.05, 0);
+        controls.target.set(0, 0.02, 0);
         controls.update();
       }
     }
@@ -679,7 +679,7 @@ export function AmrViewport(props: AmrViewportProps) {
       <Canvas
         camera={{
           position: CAMERA_PRESETS.iso.position,
-          fov: 36,
+          fov: 38,
           near: 0.01,
           far: 80,
         }}
