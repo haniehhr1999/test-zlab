@@ -37,11 +37,13 @@ import {
 import {
   STATION_A,
   STATION_B,
+  buildMissionScenario,
   detectObstacleOnPath,
   findPath,
   getPathLength,
   getShelfWorldBlocks,
   gridToWorld,
+  placeObstacleOnPath,
   pointAtDistance,
   worldToGrid,
   type SimObstacle,
@@ -65,6 +67,7 @@ export type AmrViewportProps = {
   missionRunning: boolean;
   missionPhase: MissionPhase;
   missionProgress: number;
+  payloadLoaded: boolean;
   obstacles: SimObstacle[];
   alertSensorIndex: number | null;
   highlightedObstacleId: string | null;
@@ -193,6 +196,8 @@ function MissionMover({
   const obstaclesRef = useRef(obstacles);
   obstaclesRef.current = obstacles;
   const startPos = useMemo(() => gridToWorld(STATION_A.x, STATION_A.z), []);
+  // Clear corridor line — obstacles sit ON this line; robot follows it until detect
+  const nominalPath = useMemo(() => buildMissionScenario().nominalPath, []);
 
   const publishPath = (path: Vector3[], ghost: Vector3[] | null) => {
     pathRef.current = path;
@@ -200,13 +205,11 @@ function MissionMover({
     onActivePathChange(path, ghost);
   };
 
-  const planFrom = (from: Vector3, obs: SimObstacle[]) => {
+  const planAround = (from: Vector3, obs: SimObstacle[]) => {
     const start = worldToGrid(from.x, from.z);
     const path = findPath(start, STATION_B, obs);
     if (!path || path.length < 2) return null;
-    // ensure first point is exact robot position
-    const next = [from.clone(), ...path.slice(1)];
-    return next;
+    return [from.clone(), ...path.slice(1)];
   };
 
   useEffect(() => {
@@ -217,41 +220,37 @@ function MissionMover({
       detectLock.current = false;
       replanPending.current = false;
       ghostRef.current = null;
-      const initial = findPath(STATION_A, STATION_B, obstaclesRef.current) ?? [
-        startPos.clone(),
-        gridToWorld(STATION_B.x, STATION_B.z),
-      ];
-      publishPath(initial, null);
-      missionBudget.current = Math.max(6, getPathLength(initial));
+      publishPath(nominalPath, null);
+      missionBudget.current = Math.max(6, getPathLength(nominalPath));
       if (group.current) {
         group.current.position.copy(startPos);
         group.current.rotation.y = Math.PI / 2;
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, phase === "idle" || phase === "estop", startPos]);
+  }, [enabled, phase === "idle" || phase === "estop", startPos, nominalPath]);
 
   useEffect(() => {
     if (phase === "planning" && enabled) {
-      const path =
-        findPath(STATION_A, STATION_B, obstaclesRef.current) ??
-        pathRef.current;
-      publishPath(path, null);
-      missionBudget.current = Math.max(6, getPathLength(path) * 1.35);
+      // Walk the drawn nominal line (crates sit on it)
+      publishPath(nominalPath, null);
+      missionBudget.current = Math.max(6, getPathLength(nominalPath) * 1.4);
       pathProgress.current = 0;
       traveled.current = 0;
       arrivedSent.current = false;
       detectLock.current = false;
       replanPending.current = false;
-      if (group.current) group.current.position.copy(path[0] ?? startPos);
+      if (group.current) {
+        group.current.position.copy(nominalPath[0] ?? startPos);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase === "planning", enabled]);
+  }, [phase === "planning", enabled, nominalPath]);
 
   useEffect(() => {
     if (phase === "rerouting" && replanPending.current && group.current) {
       const ghost = pathRef.current.map((p) => p.clone());
-      const replanned = planFrom(
+      const replanned = planAround(
         group.current.position.clone(),
         obstaclesRef.current,
       );
@@ -262,14 +261,12 @@ function MissionMover({
         replanPending.current = false;
         detectLock.current = false;
       } else {
-        // no path — stay locked; parent can E-stop / reset
         replanPending.current = false;
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  // If user drops a crate onto the live path, force a detect/replan cycle.
   useEffect(() => {
     if (!enabled) return;
     if (phase !== "moving" && phase !== "rerouting") return;
@@ -278,7 +275,7 @@ function MissionMover({
       pathRef.current,
       pathProgress.current,
       obstacles,
-      1.2,
+      1.15,
     );
     if (hit) {
       detectLock.current = true;
@@ -291,6 +288,8 @@ function MissionMover({
   useFrame((_, delta) => {
     if (!group.current) return;
     const path = pathRef.current;
+    if (path.length < 2) return;
+
     const lengths = [0];
     for (let i = 1; i < path.length; i++) {
       lengths.push(lengths[i - 1]! + path[i - 1]!.distanceTo(path[i]!));
@@ -302,12 +301,27 @@ function MissionMover({
       traveled.current / missionBudget.current,
     );
 
-    // Spawn timed obstacles as mission advances
+    // Timed obstacles appear ON the line the robot is currently following
     let obs = obstaclesRef.current;
     let spawned = false;
     obs = obs.map((o) => {
       if (!o.active && o.appearAt > 0 && missionProgress >= o.appearAt) {
+        const placed = placeObstacleOnPath(
+          path,
+          pathProgress.current,
+          obs,
+          0.95,
+        );
         spawned = true;
+        if (placed) {
+          return {
+            ...o,
+            active: true,
+            gx: placed.gx,
+            gz: placed.gz,
+            label: o.label,
+          };
+        }
         return { ...o, active: true };
       }
       return o;
@@ -327,18 +341,17 @@ function MissionMover({
 
     if (!moving) {
       if (phase === "idle" || phase === "estop") {
-        group.current.position.lerp(startPos, Math.min(1, delta * 3));
+        group.current.position.copy(startPos);
       }
       onTick(delta, missionProgress);
       return;
     }
 
-    // Sense obstacles ahead
     const hit = detectObstacleOnPath(
       path,
       pathProgress.current,
       obstaclesRef.current,
-      1.1,
+      1.05,
     );
     if (hit && !detectLock.current) {
       detectLock.current = true;
@@ -348,7 +361,7 @@ function MissionMover({
       return;
     }
 
-    const speed = 0.95; // m/s world units
+    const speed = 0.9;
     const advance = delta * speed;
     const distNow = pathProgress.current * pathLen;
     const distNext = Math.min(pathLen, distNow + advance);
@@ -359,16 +372,17 @@ function MissionMover({
     const look = pointAtDistance(
       path,
       lengths,
-      Math.min(pathLen, distNext + 0.2),
+      Math.min(pathLen, distNext + 0.25),
     );
-    group.current.position.lerp(pos, Math.min(1, delta * 10));
-    const dir = new Vector3().subVectors(look, group.current.position);
+    // Exact tracking on the drawn polyline
+    group.current.position.copy(pos);
+    const dir = new Vector3().subVectors(look, pos);
     if (dir.lengthSq() > 0.0001) {
       const yaw = Math.atan2(dir.x, dir.z);
       group.current.rotation.y = MathUtils.lerp(
         group.current.rotation.y,
         yaw,
-        Math.min(1, delta * 6),
+        Math.min(1, delta * 8),
       );
     }
 
@@ -386,7 +400,10 @@ function MissionMover({
 
   return (
     <group ref={group} position={[startPos.x, startPos.y, startPos.z]}>
-      {children}
+      {/* ~0.72 keeps footprint readable on CELL≈0.45 lane while staying warehouse-scale */}
+      <group scale={0.72} position={[0, -0.02, 0]}>
+        {children}
+      </group>
     </group>
   );
 }
@@ -436,14 +453,9 @@ function SceneInner(props: AmrViewportProps) {
   });
 
   const shelfBlocks = useMemo(() => getShelfWorldBlocks(), []);
-  const [activePath, setActivePath] = useState<Vector3[]>(() => {
-    return (
-      findPath(STATION_A, STATION_B, props.obstacles) ?? [
-        gridToWorld(STATION_A.x, STATION_A.z),
-        gridToWorld(STATION_B.x, STATION_B.z),
-      ]
-    );
-  });
+  const [activePath, setActivePath] = useState<Vector3[]>(
+    () => buildMissionScenario().nominalPath,
+  );
   const [ghostPath, setGhostPath] = useState<Vector3[] | null>(null);
 
   const parentPathChange = props.onActivePathChange;
@@ -478,6 +490,7 @@ function SceneInner(props: AmrViewportProps) {
       glassMode={props.glassMode}
       isolatedPartId={props.isolatedPartId}
       dimOthers={Boolean(props.isolatedPartId) || componentsTab}
+      payloadLoaded={props.payloadLoaded}
     />
   );
 
@@ -613,7 +626,7 @@ function SceneInner(props: AmrViewportProps) {
         target={[0, 0.05, 0]}
         enablePan={false}
         minDistance={0.55}
-        maxDistance={simActive ? 12 : 8}
+        maxDistance={simActive ? 16 : 8}
         maxPolarAngle={Math.PI * 0.72}
         minPolarAngle={Math.PI * 0.08}
       />

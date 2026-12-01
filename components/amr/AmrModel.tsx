@@ -12,11 +12,13 @@ import { useGLTF } from "@react-three/drei";
 import type { MeshStandardMaterial, Object3D, Side } from "three";
 import {
   Box3,
+  BoxGeometry,
   Color,
   DoubleSide,
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial as MeshStd,
   RingGeometry,
   Vector3,
 } from "three";
@@ -33,6 +35,8 @@ type Props = {
   glassMode?: boolean;
   isolatedPartId?: string | null;
   dimOthers?: boolean;
+  /** Show a cargo crate on Top_Tray (simulation payload). */
+  payloadLoaded?: boolean;
 };
 
 type DimEntry = {
@@ -213,6 +217,7 @@ export const AmrModel = forwardRef<AmrHandles, Props>(function AmrModel(
     glassMode = false,
     isolatedPartId = null,
     dimOthers = false,
+    payloadLoaded = false,
   },
   ref,
 ) {
@@ -433,6 +438,36 @@ export const AmrModel = forwardRef<AmrHandles, Props>(function AmrModel(
     highlightByPartId(highlightedPartId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sync external UI hover only
   }, [highlightedPartId, root]);
+
+  // Cargo crate on Top_Tray for simulation payload toggle
+  useEffect(() => {
+    const tray = root.getObjectByName("Top_Tray");
+    if (!tray) return;
+
+    let cargo = tray.getObjectByName("Sim_Payload") as Mesh | null;
+
+    if (!payloadLoaded) {
+      if (cargo) cargo.visible = false;
+      return;
+    }
+
+    if (!cargo) {
+      const geo = new BoxGeometry(0.14, 0.11, 0.1);
+      const mat = new MeshStd({
+        color: new Color("#c4922a"),
+        roughness: 0.72,
+        metalness: 0.08,
+      });
+      cargo = new Mesh(geo, mat);
+      cargo.name = "Sim_Payload";
+      cargo.castShadow = true;
+      // Product is CAD Z-up: sit on tray top
+      cargo.position.set(0, 0, 0.07);
+      tray.add(cargo);
+    } else {
+      cargo.visible = true;
+    }
+  }, [payloadLoaded, root]);
 
   useEffect(() => {
     // restore previous dim

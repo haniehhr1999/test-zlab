@@ -64,7 +64,6 @@ function isWall(gx: number, gz: number): boolean {
   if (!inBounds(gx, gz)) return true;
   if (gz <= 0 || gz >= GRID_H - 1) return true;
   if ((gx <= 0 || gx >= GRID_W - 1) && !(gz >= 4 && gz <= 6)) return true;
-  // Internal shelf islands that force a winding corridor
   if (gx === 4 && gz >= 3 && gz <= 4) return true;
   if (gx === 4 && gz >= 6 && gz <= 7) return true;
   if (gx === 7 && gz >= 3 && gz <= 4) return true;
@@ -130,7 +129,8 @@ export function findPath(
         cells.push(posOf(c));
       }
       cells.reverse();
-      return simplifyPath(cells.map((p) => gridToWorld(p.x, p.z)));
+      // Keep every grid cell — robot and line must share exact waypoints
+      return cells.map((p) => gridToWorld(p.x, p.z));
     }
 
     open.delete(current);
@@ -150,70 +150,6 @@ export function findPath(
     }
   }
   return null;
-}
-
-function simplifyPath(points: Vector3[]): Vector3[] {
-  if (points.length <= 2) return points;
-  const out: Vector3[] = [points[0]!];
-  for (let i = 1; i < points.length - 1; i++) {
-    const a = out[out.length - 1]!;
-    const b = points[i]!;
-    const c = points[i + 1]!;
-    const cross = (b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x);
-    if (Math.abs(cross) > 0.001) out.push(b);
-  }
-  out.push(points[points.length - 1]!);
-  return out;
-}
-
-export function createDefaultObstacles(): SimObstacle[] {
-  return [
-    {
-      id: "crate-1",
-      gx: 5,
-      gz: 5,
-      appearAt: 0,
-      active: true,
-      avoided: false,
-      label: "جعبه ۱ — از ابتدا",
-    },
-    {
-      id: "crate-2",
-      gx: 6,
-      gz: 7,
-      appearAt: 0,
-      active: true,
-      avoided: false,
-      label: "پالت ۲ — از ابتدا",
-    },
-    {
-      id: "crate-3",
-      gx: 8,
-      gz: 5,
-      appearAt: 0.3,
-      active: false,
-      avoided: false,
-      label: "مانع ناگهانی ۳",
-    },
-    {
-      id: "crate-4",
-      gx: 9,
-      gz: 4,
-      appearAt: 0.5,
-      active: false,
-      avoided: false,
-      label: "مانع ناگهانی ۴",
-    },
-    {
-      id: "crate-5",
-      gx: 11,
-      gz: 6,
-      appearAt: 0.7,
-      active: false,
-      avoided: false,
-      label: "مانع پایانی ۵",
-    },
-  ];
 }
 
 function pathLengths(path: Vector3[]): number[] {
@@ -248,6 +184,151 @@ export function pointAtDistance(
   return path[path.length - 1]!.clone();
 }
 
+export function samplePathPoints(path: Vector3[], count = 64): Vector3[] {
+  if (path.length < 2) return path.map((p) => p.clone());
+  const lengths = pathLengths(path);
+  const total = lengths[lengths.length - 1]!;
+  const pts: Vector3[] = [];
+  for (let i = 0; i <= count; i++) {
+    pts.push(pointAtDistance(path, lengths, (i / count) * total));
+  }
+  return pts;
+}
+
+/** Grid cells that lie on a world polyline path (exclusive of start/end). */
+export function pathToGridCells(path: Vector3[]): GridPos[] {
+  const cells: GridPos[] = [];
+  const seen = new Set<string>();
+  for (const p of path) {
+    const g = worldToGrid(p.x, p.z);
+    const k = key(g);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    cells.push(g);
+  }
+  return cells;
+}
+
+/**
+ * Build a clear nominal route, then place obstacles ON that route so the robot
+ * walks the drawn line until it detects a crate ahead and replans.
+ */
+export function buildMissionScenario(): {
+  nominalPath: Vector3[];
+  obstacles: SimObstacle[];
+} {
+  const nominalPath =
+    findPath(STATION_A, STATION_B, []) ?? [
+      gridToWorld(STATION_A.x, STATION_A.z),
+      gridToWorld(STATION_B.x, STATION_B.z),
+    ];
+
+  const cells = pathToGridCells(nominalPath);
+  // Skip near start/end so robot can leave station and arrive
+  const usable = cells.slice(2, Math.max(3, cells.length - 2));
+
+  const pick = (t: number) => {
+    const idx = Math.min(
+      usable.length - 1,
+      Math.max(0, Math.round(t * (usable.length - 1))),
+    );
+    return usable[idx]!;
+  };
+
+  const c1 = pick(0.22);
+  const c2 = pick(0.4);
+  const c3 = pick(0.58);
+  const c4 = pick(0.72);
+  const c5 = pick(0.86);
+
+  const obstacles: SimObstacle[] = [
+    {
+      id: "crate-1",
+      gx: c1.x,
+      gz: c1.z,
+      appearAt: 0,
+      active: true,
+      avoided: false,
+      label: "جعبه ۱ — روی مسیر",
+    },
+    {
+      id: "crate-2",
+      gx: c2.x,
+      gz: c2.z,
+      appearAt: 0,
+      active: true,
+      avoided: false,
+      label: "پالت ۲ — روی مسیر",
+    },
+    {
+      id: "crate-3",
+      gx: c3.x,
+      gz: c3.z,
+      appearAt: 0.28,
+      active: false,
+      avoided: false,
+      label: "مانع ناگهانی ۳",
+    },
+    {
+      id: "crate-4",
+      gx: c4.x,
+      gz: c4.z,
+      appearAt: 0.5,
+      active: false,
+      avoided: false,
+      label: "مانع ناگهانی ۴",
+    },
+    {
+      id: "crate-5",
+      gx: c5.x,
+      gz: c5.z,
+      appearAt: 0.7,
+      active: false,
+      avoided: false,
+      label: "مانع پایانی ۵",
+    },
+  ];
+
+  return { nominalPath, obstacles };
+}
+
+export function createDefaultObstacles(): SimObstacle[] {
+  return buildMissionScenario().obstacles;
+}
+
+/** Place a new active obstacle on the live path ahead of the robot. */
+export function placeObstacleOnPath(
+  path: Vector3[],
+  pathProgress: number,
+  existing: SimObstacle[],
+  ahead = 0.35,
+): SimObstacle | null {
+  if (path.length < 2) return null;
+  const lengths = pathLengths(path);
+  const total = lengths[lengths.length - 1]!;
+  const dist = Math.min(total * 0.95, pathProgress * total + ahead);
+  const p = pointAtDistance(path, lengths, dist);
+  const g = worldToGrid(p.x, p.z);
+  if (
+    (g.x === STATION_A.x && g.z === STATION_A.z) ||
+    (g.x === STATION_B.x && g.z === STATION_B.z)
+  ) {
+    return null;
+  }
+  if (existing.some((o) => o.gx === g.x && o.gz === g.z && o.active)) {
+    return null;
+  }
+  return {
+    id: `manual-${Date.now()}`,
+    gx: g.x,
+    gz: g.z,
+    appearAt: 0,
+    active: true,
+    avoided: false,
+    label: "مانع دستی روی مسیر",
+  };
+}
+
 export function detectObstacleOnPath(
   path: Vector3[],
   progress: number,
@@ -263,23 +344,13 @@ export function detectObstacleOnPath(
   for (const obs of obstacles) {
     if (!obs.active || obs.avoided) continue;
     const op = gridToWorld(obs.gx, obs.gz);
-    for (let d = dist; d <= endDist; d += 0.1) {
+    for (let d = dist; d <= endDist; d += CELL * 0.35) {
       const p = pointAtDistance(path, lengths, d);
-      if (p.distanceTo(op) < CELL * 0.75) return obs;
+      // Same cell / on the polyline
+      if (p.distanceTo(op) < CELL * 0.55) return obs;
     }
   }
   return null;
-}
-
-export function samplePathPoints(path: Vector3[], count = 64): Vector3[] {
-  if (path.length < 2) return path;
-  const lengths = pathLengths(path);
-  const total = lengths[lengths.length - 1]!;
-  const pts: Vector3[] = [];
-  for (let i = 0; i <= count; i++) {
-    pts.push(pointAtDistance(path, lengths, (i / count) * total));
-  }
-  return pts;
 }
 
 /** Shelf block world positions for warehouse visuals. */

@@ -1,6 +1,12 @@
 export type AmrTab = "overview" | "components" | "sensors" | "simulation";
 
-export type CameraPreset = "iso" | "front" | "top" | "side" | "closeup";
+export type CameraPreset =
+  | "iso"
+  | "front"
+  | "top"
+  | "side"
+  | "closeup"
+  | "sim";
 
 export type MissionPhase =
   | "idle"
@@ -54,6 +60,8 @@ export const CAMERA_PRESETS: Record<
   iso: { position: [1.85, 1.05, 2.05], target: [0, 0.05, 0] },
   front: { position: [0, 0.6, 2.5], target: [0, 0.05, 0] },
   top: { position: [0.1, 3.1, 0.1], target: [0, 0, 0] },
+  /** Zoomed-out top view for warehouse mission */
+  sim: { position: [0.15, 7.2, 0.15], target: [0, 0, 0] },
   side: { position: [2.6, 0.55, 0.2], target: [0, 0.05, 0] },
   closeup: { position: [0.95, 0.5, 1.1], target: [0, 0.08, 0] },
 };

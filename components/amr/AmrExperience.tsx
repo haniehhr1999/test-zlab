@@ -16,10 +16,11 @@ import {
 } from "./amrTypes";
 import {
   createDefaultObstacles,
+  placeObstacleOnPath,
   type SimObstacle,
 } from "./simPathfinding";
 import type { ExplodeMode } from "@/components/viewer/ProductScene";
-import type { Vector3 } from "three";
+import { Vector3 } from "three";
 
 const TABS: { id: AmrTab; label: string; en: string }[] = [
   { id: "overview", label: "نمای کلی", en: "Overview" },
@@ -81,6 +82,7 @@ export function AmrExperience({ product }: { product: Product }) {
   const [obstacles, setObstacles] = useState<SimObstacle[]>(() =>
     createDefaultObstacles(),
   );
+  const [livePath, setLivePath] = useState<Vector3[]>([]);
   const [highlightedObstacleId, setHighlightedObstacleId] = useState<
     string | null
   >(null);
@@ -150,7 +152,7 @@ export function AmrExperience({ product }: { product: Product }) {
       setShowSlam(true);
       setShowDimensions(false);
       setIsolatedPartId(null);
-      setCameraPreset("top");
+      setCameraPreset("sim");
       setCameraNonce((n) => n + 1);
       setTelemetry(DEFAULT_TELEMETRY);
       setMissionRunning(false);
@@ -242,29 +244,16 @@ export function AmrExperience({ product }: { product: Product }) {
   };
 
   const dropExtraObstacle = () => {
+    if (livePath.length < 2) return;
     setObstacles((prev) => {
-      const used = new Set(prev.map((o) => `${o.gx},${o.gz}`));
-      const candidates = [
-        { gx: 7, gz: 5 },
-        { gx: 5, gz: 4 },
-        { gx: 10, gz: 5 },
-        { gx: 8, gz: 7 },
-        { gx: 9, gz: 6 },
-      ];
-      const free = candidates.find((c) => !used.has(`${c.gx},${c.gz}`));
-      if (!free) return prev;
-      return [
-        ...prev,
-        {
-          id: `manual-${Date.now()}`,
-          gx: free.gx,
-          gz: free.gz,
-          appearAt: 0,
-          active: true,
-          avoided: false,
-          label: "مانع دستی",
-        },
-      ];
+      const placed = placeObstacleOnPath(
+        livePath,
+        Math.min(0.85, Math.max(0.05, telemetry.progress)),
+        prev,
+        0.85,
+      );
+      if (!placed) return prev;
+      return [...prev, placed];
     });
   };
 
@@ -357,9 +346,12 @@ export function AmrExperience({ product }: { product: Product }) {
     setObstacles(next);
   }, []);
 
-  const onActivePathChange = useCallback((_path: Vector3[], _ghost: Vector3[] | null) => {
-    // path visualization is handled inside the viewport
-  }, []);
+  const onActivePathChange = useCallback(
+    (path: Vector3[], _ghost: Vector3[] | null) => {
+      setLivePath(path.map((p) => p.clone()));
+    },
+    [],
+  );
 
   const shellClass = fullscreen
     ? "fixed inset-0 z-50 flex flex-col bg-[#070b12]"
@@ -445,6 +437,7 @@ export function AmrExperience({ product }: { product: Product }) {
             missionRunning={missionRunning}
             missionPhase={telemetry.phase}
             missionProgress={telemetry.progress}
+            payloadLoaded={payloadLoaded}
             obstacles={obstacles}
             alertSensorIndex={alertSensorIndex}
             highlightedObstacleId={highlightedObstacleId}
@@ -722,15 +715,24 @@ export function AmrExperience({ product }: { product: Product }) {
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setPayloadLoaded((v) => !v)}
+                    onClick={() => {
+                      setPayloadLoaded((v) => {
+                        const next = !v;
+                        setTelemetry((t) => ({
+                          ...t,
+                          payloadKg: next ? 18 : 0,
+                        }));
+                        return next;
+                      });
+                    }}
                     disabled={missionRunning}
                     className={`rounded-full border px-3.5 py-2 text-sm backdrop-blur-md disabled:opacity-40 ${
                       payloadLoaded
-                        ? "border-amber-300/45 bg-amber-400/15 text-amber-50"
-                        : "border-white/12 bg-black/35 text-slate-300"
+                        ? "border-amber-300/55 bg-amber-400/20 text-amber-50 shadow-md shadow-amber-500/15"
+                        : "border-white/12 bg-black/35 text-slate-300 hover:border-amber-300/35"
                     }`}
                   >
-                    {payloadLoaded ? "بار روی سینی" : "بارگیری محموله"}
+                    {payloadLoaded ? "بار روی سینی ✓" : "بارگیری محموله"}
                   </button>
                   <button
                     type="button"

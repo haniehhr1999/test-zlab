@@ -368,29 +368,35 @@ export function WarehouseEnvironment({
   shelfBlocks,
   phase,
 }: WarehouseProps) {
+  // Exact polyline the robot walks (no curve smoothing offset)
   const pathMeshPts = useMemo(() => {
     if (pathPoints.length < 2) return pathPoints;
-    try {
-      return new CatmullRomCurve3(pathPoints, false, "catmullrom", 0.15).getPoints(
-        72,
-      );
-    } catch {
-      return pathPoints;
+    const pts: Vector3[] = [];
+    for (let i = 0; i < pathPoints.length - 1; i++) {
+      const a = pathPoints[i]!;
+      const b = pathPoints[i + 1]!;
+      const steps = Math.max(2, Math.ceil(a.distanceTo(b) / 0.12));
+      for (let s = 0; s < steps; s++) {
+        pts.push(new Vector3().lerpVectors(a, b, s / steps));
+      }
     }
+    pts.push(pathPoints[pathPoints.length - 1]!.clone());
+    return pts;
   }, [pathPoints]);
 
   const ghostPts = useMemo(() => {
     if (!ghostPathPoints || ghostPathPoints.length < 2) return [];
-    try {
-      return new CatmullRomCurve3(
-        ghostPathPoints,
-        false,
-        "catmullrom",
-        0.15,
-      ).getPoints(48);
-    } catch {
-      return ghostPathPoints;
+    const pts: Vector3[] = [];
+    for (let i = 0; i < ghostPathPoints.length - 1; i++) {
+      const a = ghostPathPoints[i]!;
+      const b = ghostPathPoints[i + 1]!;
+      const steps = Math.max(2, Math.ceil(a.distanceTo(b) / 0.16));
+      for (let s = 0; s < steps; s++) {
+        pts.push(new Vector3().lerpVectors(a, b, s / steps));
+      }
     }
+    pts.push(ghostPathPoints[ghostPathPoints.length - 1]!.clone());
+    return pts;
   }, [ghostPathPoints]);
 
   if (!active) return null;
@@ -446,25 +452,25 @@ export function WarehouseEnvironment({
         </mesh>
       ))}
 
-      {/* ghost / previous plan */}
+      {/* ghost / previous plan — lane under the robot footprint */}
       {ghostPts.map((p, i) =>
         i === 0 ? null : (
-          <mesh key={`g-${i}`} position={[p.x, 0.018, p.z]}>
-            <sphereGeometry args={[0.028, 8, 8]} />
+          <mesh key={`g-${i}`} position={[p.x, 0.012, p.z]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.09, 12]} />
             <meshBasicMaterial
               color={PATH_COLOR}
               transparent
-              opacity={0.22}
+              opacity={0.18}
             />
           </mesh>
         ),
       )}
 
-      {/* active plan */}
+      {/* active plan — continuous lane the AMR drives on */}
       {pathMeshPts.map((p, i) =>
         i === 0 ? null : (
-          <mesh key={`p-${i}`} position={[p.x, 0.025, p.z]}>
-            <sphereGeometry args={[0.038, 10, 10]} />
+          <mesh key={`p-${i}`} position={[p.x, 0.014, p.z]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.11, 14]} />
             <meshBasicMaterial
               color={
                 phase === "blocked"
@@ -474,7 +480,7 @@ export function WarehouseEnvironment({
                     : ALT_PATH_COLOR
               }
               transparent
-              opacity={phase === "blocked" ? 0.35 : 0.8}
+              opacity={phase === "blocked" ? 0.3 : 0.7}
             />
           </mesh>
         ),
@@ -483,8 +489,8 @@ export function WarehouseEnvironment({
       {obstacles.map((obs) =>
         obs.active ? (
           <group key={obs.id} position={obs.position}>
-            <mesh position={[0, 0.28, 0]} castShadow>
-              <boxGeometry args={[0.42, 0.55, 0.42]} />
+            <mesh position={[0, 0.22, 0]} castShadow>
+              <boxGeometry args={[0.36, 0.44, 0.36]} />
               <meshStandardMaterial
                 color={OBSTACLE_COLOR}
                 emissive={OBSTACLE_COLOR}
@@ -493,8 +499,8 @@ export function WarehouseEnvironment({
               />
             </mesh>
             {obs.highlighted ? (
-              <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                <ringGeometry args={[0.28, 0.38, 24]} />
+              <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                <ringGeometry args={[0.24, 0.34, 24]} />
                 <meshBasicMaterial
                   color={OBSTACLE_COLOR}
                   transparent
