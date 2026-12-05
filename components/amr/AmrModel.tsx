@@ -221,7 +221,7 @@ export const AmrModel = forwardRef<AmrHandles, Props>(function AmrModel(
   },
   ref,
 ) {
-  const { scene } = useGLTF("/models/autonomous-mobile-robot.glb");
+  const { scene } = useGLTF("/models/autonomous-mobile-robot.glb?v=tray-black");
   const root = useMemo(() => scene.clone(true), [scene]);
   const wrap = useRef<Group>(null);
   const explodeItems = useRef<ExplodeItem[]>([]);
@@ -659,4 +659,4 @@ export const AmrModel = forwardRef<AmrHandles, Props>(function AmrModel(
   );
 });
 
-useGLTF.preload("/models/autonomous-mobile-robot.glb");
+useGLTF.preload("/models/autonomous-mobile-robot.glb?v=tray-black");

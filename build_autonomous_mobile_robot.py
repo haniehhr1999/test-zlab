@@ -130,9 +130,10 @@ def amr():
         p=group(f'LiDAR_{i+1}',g,(0,y,.195));cyl('Base',.036,.025,(0,0,0),'black',p);cyl('Window',.033,.016,(0,0,.02),'glass',p);cyl('Cap',.035,.008,(0,0,.032),'steel',p)
     for i in range(12):
         a=i*math.pi/6;camera(f'Distance_Sensor_{i+1:02d}',q,(.216*np.cos(a),.321*np.sin(a),.152),.026,(np.cos(a),np.sin(a),0))
-    p=group('Top_Tray',at=(0,0,.252));box('Tray',(.44,.66,.013),(0,0,0),'silver',p,.003)
-    for x in (-.217,.217):box('Lip',(.007,.66,.022),(x,0,.014),'silver',p)
-    for y in (-.327,.327):box('Lip',(.44,.007,.022),(0,y,.014),'silver',p)
+    # Cargo tray — matte black non-slip deck (marketing render)
+    p=group('Top_Tray',at=(0,0,.252));box('Tray',(.44,.66,.013),(0,0,0),'rubber',p,.003)
+    for x in (-.217,.217):box('Lip',(.007,.66,.022),(x,0,.014),'black',p)
+    for y in (-.327,.327):box('Lip',(.44,.007,.022),(0,y,.014),'black',p)
     p=group('Emergency_Stop',at=(.15,-.32,.20));cyl('Base',.019,.009,(0,0,0),'yellow',p);cyl('Button',.014,.013,(0,0,.011),'red',p)
 
 if __name__ == "__main__":
