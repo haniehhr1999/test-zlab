@@ -57,6 +57,14 @@ export function ProductGrid() {
       />
 
       <div className="relative mx-auto max-w-6xl px-5 pb-20 pt-10 sm:px-8 sm:pt-14">
+        <div className="mb-8 flex justify-end">
+          <Link
+            href="/blogs"
+            className="rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5 text-sm text-slate-300 transition hover:border-[#f27121]/40 hover:text-[#ffb07a]"
+          >
+            مقالات
+          </Link>
+        </div>
         <header className="mx-auto max-w-3xl text-center" dir="rtl">
           <p className="text-[12px] font-semibold uppercase tracking-[0.32em] text-[#f27121]">
             ZLab Projects
